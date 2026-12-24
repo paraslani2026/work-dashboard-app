@@ -22,7 +22,7 @@ const text = d => '{"docs": {\n' + Object.keys(d).sort().map(k => JSON.stringify
 const parse = s => { const d = JSON.parse(s)?.docs; if (!d || typeof d !== 'object' || Array.isArray(d) || Object.entries(d).some(([k, v]) => !/^[a-z]+\/[^/]+$/.test(k) || !v || typeof v !== 'object')) throw {code:'shape'}; return d; };
 
 const call = async (path, o = {}, c = cfg) => { let r;
-  try { r = await fetch(`${API}/repos/${c.owner}/${c.repo}${path}`, {cache:'no-store', signal:AbortSignal.timeout(30000), ...o, headers:{Accept:'application/vnd.github+json', 'X-GitHub-Api-Version':'2022-11-28', Authorization:'Bearer ' + c.token}}); }
+  try { r = await fetch(`${API}/repos/${c.owner}/${c.repo}${path}`, {cache:'no-store', signal:AbortSignal.timeout(30000), ...o, headers:{Accept:'application/vnd.github+json', Authorization:'Bearer ' + c.token}}); }
   catch { throw {code:'offline'}; }
   if (r.ok) return r.json();
   throw {code:r.status === 401 ? 'token' : r.status === 409 || r.status === 422 ? 'conflict' : r.status === 404 ? 'missing' : r.status === 403 || r.status === 429 ? 'denied' : 'server', status:r.status}; };
