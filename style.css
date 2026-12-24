@@ -230,6 +230,8 @@ h2:focus{outline:0;box-shadow:none}
 #login summary{min-height:44px;display:flex;align-items:center;cursor:pointer}
 body:has(#login:not([hidden])) #nav{visibility:hidden}
 #login:not([hidden])~section,#login:not([hidden])~#sync{display:none}
+#mir{font-size:14px;margin:0 0 1rem}
+#login:not([hidden])~#mir{display:none}
 #sync{margin-top:2.5rem;font-size:14px;opacity:.85}
 #sync p{margin:0}
 #sync div{display:flex;flex-wrap:wrap;gap:0 1rem}
