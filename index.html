@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>داشبورد کار (Work Dashboard)</title>
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self' https://api.github.com; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="apple-mobile-web-app-title" content="داشبورد کار">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="stylesheet" href="fonts/fonts.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="i-big" viewBox="0 0 24 24"><rect x="3" y="3" width="10" height="18" rx="2"/><rect x="16" y="3" width="5" height="8" rx="1.5"/><rect x="16" y="14" width="5" height="7" rx="1.5"/></symbol><symbol id="i-day" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/></symbol><symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol><symbol id="i-list" viewBox="0 0 24 24"><path d="M10 6h11M10 12h11M10 18h11"/><circle cx="4.5" cy="6" r="1.5"/><circle cx="4.5" cy="12" r="1.5"/><circle cx="4.5" cy="18" r="1.5"/></symbol><symbol id="i-proj" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 3h8a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol><symbol id="i-rep" viewBox="0 0 24 24"><path d="M4 11a7 7 0 0 1 12-4l3 3M19 5v5h-5M20 13a7 7 0 0 1-12 4l-3-3M5 19v-5h5"/></symbol><symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></symbol><symbol id="i-r" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></symbol><symbol id="i-l" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol></svg>
+<nav id="nav" aria-label="بخش‌ها">
+  <h1>داشبورد کار<small lang="en" dir="ltr">Work Dashboard</small></h1>
+  <a href="#big"><svg class="ic" aria-hidden="true"><use href="#i-big"/></svg><span>تصویر کلی</span></a><a href="#today"><svg class="ic" aria-hidden="true"><use href="#i-day"/></svg><span>امروز</span></a>
+  <button class="plus" data-a="compose"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg><span>کار تازه</span></button>
+  <a href="#tasks"><svg class="ic" aria-hidden="true"><use href="#i-list"/></svg><span>کارها</span></a><a href="#projects" class="hub"><svg class="ic" aria-hidden="true"><use href="#i-proj"/></svg><span>پروژه‌ها</span></a>
+  <div class="nav2"><a href="#team"><span>تیم</span></a><a href="#questions"><span>سؤال‌ها</span></a></div>
+</nav>
+<main>
+  <section id="login" hidden></section>
+  <p id="msg" role="status">در حال باز کردن کارها…</p>
+  <p id="v1b" class="ver" hidden>این نسخهٔ قبلی است. <button class="txt" data-a="ver" data-n="2">رفتن به نسخهٔ تازه</button></p>
+
+  <section id="v-big" hidden></section>
+  <section id="v-today" hidden>
+    <div id="week" class="week" aria-label="هفته"></div>
+    <div class="cols"><div id="day"></div><aside id="side"></aside></div>
+  </section>
+
+  <section id="v-tasks" hidden>
+    <h2 class="sr">کارها</h2>
+    <div class="find"><label class="sr" for="f-text">جست‌وجو</label><input id="f-text" type="search" placeholder="جست‌وجو در کارها"><button class="sec" id="f-tog" aria-controls="f-more">فیلتر</button></div>
+    <div id="f-more" class="bar" hidden>
+      <label class="sr" for="f-proj">پروژه</label><select id="f-proj"></select>
+      <label class="sr" for="f-area">حوزه</label><select id="f-area"></select>
+      <label class="sr" for="f-pri">اولویت</label><select id="f-pri"></select>
+      <label class="sr" for="f-who">مسئول</label><select id="f-who"></select>
+      <button class="txt" id="f-clear" hidden>پاک کردن فیلترها</button>
+    </div>
+    <div class="seg vw" id="f-view" role="group" aria-label="شکل نمایش"><button type="button" data-v="rank">اولویت</button><button type="button" data-v="list">زمان</button><button type="button" data-v="board">تخته</button></div>
+    <div id="f-st" class="chips scr"></div>
+    <div id="list"></div>
+  </section>
+
+  <section id="v-projects" hidden></section>
+  <section id="v-project" hidden></section>
+  <section id="v-team" hidden></section>
+  <section id="v-questions" hidden></section>
+  <footer id="sync" hidden></footer>
+</main>
+<dialog id="dlg" aria-labelledby="dlg-t"></dialog>
+<div id="tip" role="tooltip" hidden></div>
+<div id="toast" role="status" hidden></div>
+<script src="store.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
