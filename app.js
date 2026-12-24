@@ -51,6 +51,8 @@ const P = id => S.projects[id] || {name:'بدون پروژه', color:'#7c8f98'};
 const col = c => /^#[0-9a-f]{6}$/i.test(c || '') ? c : '#7c8f98';
 const open = t => t.status !== 'done';
 const live = t => open(t) && t.status !== 'later';
+/* a task that Pari has handed to someone; with whoBy it is only my suggestion and still Pari's own */
+const handed = t => V2() && !!t.who && !t.whoBy && !!S.people[t.who];
 const late = t => live(t) && t.due && t.due < today();
 const blocked = t => t.after && S.tasks[t.after] && open(S.tasks[t.after]);
 const rank = (a, b) => byOrd(a, b);
@@ -98,7 +100,7 @@ const meta = (t, o = {}) => { const m = [], subs = t.subs || [];
   if (t.est && open(t)) m.push(`<span>${V2() && t.who && t.tw ? 'وقت تو ' : ''}${hrs(+t.est || 0)}</span>`);
   if (t.repeat) m.push(`<span title="${REP[t.repeat] || ''}"><svg class="ic s" aria-hidden="true"><use href="#i-rep"/></svg><span class="sr">${REP[t.repeat] || ''}</span></span>`);
   if (subs.length) m.push(`<span>${fa(subs.filter(s => s.d).length)}/${fa(subs.length)}<span class="sr"> ریزکار</span></span>`);
-  if (t.who && S.people[t.who]) m.push(`<span>${V2() && t.whoBy ? 'پیشنهاد برای ' : ''}${esc(S.people[t.who].name)}</span>`);
+  if (t.who && S.people[t.who]) m.push(`<span>${V2() ? t.whoBy ? 'پیشنهاد برای ' : 'با ' : ''}${esc(S.people[t.who].name)}</span>`);
   if (t.status === 'doing' || t.status === 'waiting') m.push(`<span>${t.status === 'doing' ? 'در جریان' : 'منتظر دیگران'}</span>`);
   if (stale(t) && open(t)) m.push('<span class="late">تقویم به‌روز نیست</span>');
   if (blocked(t)) m.push(`<span class="late">بعد از: ${esc(S.tasks[t.after].title)}</span>`);
@@ -212,7 +214,7 @@ const QS = [
 const GR = {main:'کارهای اصلی', more:'اگر وقت ماند', del:'بسپار به کس دیگر', over:'مهم، ولی در وقت این روز جا نمی‌شود', drop:'می‌شود عقب انداخت یا حذف کرد'};
 let pl = null;
 const plans = () => S.settings.dayplan?.plans || {};
-const cand = d => all('tasks').filter(t => on(t, d) || (d === today() && late(t))).sort(rank);
+const cand = d => all('tasks').filter(t => !handed(t) && (on(t, d) || (d === today() && late(t)))).sort(rank);
 const guess = (t, d) => { const old = Object.entries(plans()).sort(([x], [y]) => y.localeCompare(x)).map(([, p]) => p.a?.[t.id]).find(Boolean) || {}, n = t.due ? diff(t.due, d) : 99, h = +t.est || 1;
   return {r:old.r ?? (t.pri === 1 ? 2 : t.pri === 2 ? 1 : 0), u:t.time || (n <= 0 && t.pri <= 2) ? 2 : n < 7 ? 1 : 0, b:old.b ?? (all('tasks').some(x => open(x) && x.after === t.id) ? 1 : 0), w:old.w ?? (t.who ? 1 : 0), h:[.5, 1, 2, 3, 4].reduce((x, y) => Math.abs(y - h) < Math.abs(x - h) ? y : x)}; };
 const quad = a => a.w === 2 ? 'drop' : a.r === 2 && a.u === 2 ? 'do' : a.w === 1 ? 'del' : a.r ? (a.u === 2 || (a.u === 1 && a.b) ? 'do' : 'plan') : a.u === 2 ? 'del' : 'drop';
@@ -248,7 +250,7 @@ const planView = (p, list) => { const g = arrange(p), by = Object.fromEntries(li
 /* ---------- today ---------- */
 const vToday = () => {
   week0 ??= add(day, -dow(day)); calWatch(week0);
-  const T = all('tasks'), now = today();
+  const T = all('tasks').filter(t => !handed(t)), now = today();
   $('week').innerHTML = `<div class="wh"><button data-a="wk" data-n="-7" aria-label="هفتهٔ قبل"><svg class="ic" aria-hidden="true"><use href="#i-r"/></svg></button><span>${jd(week0)} تا ${jd(add(week0, 6))}</span><button data-a="wk" data-n="7" aria-label="هفتهٔ بعد"><svg class="ic" aria-hidden="true"><use href="#i-l"/></svg></button></div>` +
     [0,1,2,3,4,5,6].map(i => { const d = add(week0, i), l = T.filter(t => on(t, d)), E = evs(d), nm = DAY[D(d).getDay()];
       return `<button class="wd ${d === now ? 'now' : ''} ${offOf(d) ? 'off' : ''}" data-a="day" data-d="${d}" aria-pressed="${d === day}" aria-label="${jfull(d)}، ${fa(l.length)} کار، ${fa(E.length)} قرار"><span class="dl">${nm}</span><span class="ds">${nm[0]}</span><b>${fa(J(d).d)}</b>${offOf(d) ? `<span class="of">${esc(offOf(d))}</span>` : ''}<span class="dl">${l.length ? fa(l.length) + ' کار' : ''}${E.length ? `${l.length ? '، ' : ''}${fa(E.length)} قرار` : ''}</span><span class="ds dd">${'<i></i>'.repeat(Math.min(3, l.length))}${E.length ? '<i class="e"></i>' : ''}</span></button>`; }).join('');
@@ -387,7 +389,7 @@ const vProjects = () => {
   const span = diff(to, from), x = d => diff(d, from) / span * 100, heads = []; for (let m = from; m < to; m = mNext(m)) heads.push(m);
   const line = `<span class="nowl" style="inset-inline-start:${x(today())}%"></span>`;
   $('v-projects').innerHTML = `<div class="hd"><h2>پروژه‌ها</h2><button class="sec" data-a="new" data-t="project">پروژهٔ تازه</button></div>
-  <p class="only-m"><a class="sec" href="#team">تیم و مربی‌ها</a> <a class="sec" href="#questions">ویرایش سؤال‌ها</a></p>
+  <p class="only-m"><a class="sec" href="#team">تیم</a> <a class="sec" href="#questions">ویرایش سؤال‌ها</a></p>
   <ul class="pls">${ps.map(p => { const g = progress(p.id), T = all('tasks').filter(t => t.project === p.id), n = nextMs(p), lt = T.filter(late).length;
     return `<li><a href="#p-${esc(p.id)}" style="--c:${col(p.color)}"><b>${esc(p.name)}</b><span class="st ${esc(p.health)}">${HEALTH[p.health] || ''}</span><span class="mute">${n ? `${esc(n.t)}، ${jd(n.d)}` : 'نقطهٔ عطفی ثبت نشده است'}</span><span class="mute">${fa(T.filter(live).length)} کار${lt ? `، <span class="late">${fa(lt)} عقب‌افتاده</span>` : ''}</span><span class="prog"><i style="width:${g.pct}%"></i></span></a></li>`; }).join('')}</ul>
   <details class="fig fo" data-fold="b5" ${unf["b5"] ? "open" : ""}><summary><h2>نقشهٔ راه</h2></summary><button class="txt" data-a="report">کپی گزارش وضعیت</button>
@@ -440,11 +442,14 @@ const FORMS = {
     {k:'q', l:'اهمیت و فوریت', seg:QN, w:1},
     {k:'due', l:'موعد', date:1, w:1}, {k:'time', l:'ساعت (اختیاری)', ph:'۱۹:۳۰', digits:1}, {k:'est', l:'تخمین زمان (ساعت)', num:1, digits:1},
     {k:'subs', l:'ریزکارها', subs:1, w:1}, {k:'note', l:'یادداشت', area:1, w:1},
-    {more:1, k:'status', l:'وضعیت', o:Object.entries(ST)}, {more:1, k:'who', l:'مسئول', o:[['', 'خودم یا نامشخص'], ...all('people').map(p => [p.id, p.name])]},
+    {more:1, k:'status', l:'وضعیت', o:Object.entries(ST)}, {more:!V2(), k:'who', l:'مسئول', o:[['', 'خودم یا نامشخص'], ...all('people').map(p => [p.id, p.name])]},
     {more:1, k:'repeat', l:'تکرار', o:Object.entries(REP)}, {more:1, k:'area', l:'حوزه', list:AREAS}, ...(dlg.val.repeat ? [{more:1, k:'until', l:'تکرار تا', date:1, w:1}] : []),
     {more:1, k:'after', l:'بعد از تمام شدنِ', w:1, o:[['', 'به کاری وابسته نیست'], ...all('tasks').filter(t => open(t) && t.id !== dlg.id).sort((a, b) => a.title.localeCompare(b.title)).map(t => [t.id, t.title])]},
     {more:1, k:'kind', l:'این یک تصمیم است، نه کار اجرایی', chk:'decision', w:1}, {more:1, k:'gcal', l:'تقویم گوگل', gcal:1, w:1}]},
   project:{c:'projects', t:'پروژه', f:() => [{k:'name', l:'نام', w:1, req:1}, {k:'goal', l:'هدف', area:1, w:1}, {k:'health', l:'وضعیت', o:Object.entries(HEALTH)}, {k:'color', l:'رنگ', color:1}, {k:'why', l:'چرا این وضعیت؟', area:1, w:1}, {k:'miles', l:'نقطه‌های عطف', subs:1, dates:1, w:1}, {k:'risks', l:'ریسک‌ها', area:1, w:1}, {k:'rank', l:'رتبهٔ اولویت (۱ بالاترین)', num:1, digits:1}]},
+  give:{c:'tasks', t:'کار تیم', f:() => [{k:'title', l:'کار', w:1, req:1}, ...((dlg.val.log || []).length ? [{k:'log', l:'گزارش‌ها', log:1}] : []), {k:'who', l:'مسئول', w:1, pick:[...core().map(p => [p.id, first(p)]), ...all('people').filter(p => !core().includes(p)).map(p => [p.id, first(p)]), ['', 'خودم']]},
+    {k:'due', l:'موعد', date:1, w:1}, {k:'status', l:'وضعیت', o:Object.entries(ST)}, {k:'project', l:'پروژه', o:projs().map(p => [p.id, p.name])}, {k:'tw', l:'زمان او (ساعت)', num:1, digits:1}, {k:'est', l:'وقت خودت برای نظر و تأیید (ساعت)', num:1, digits:1},
+    {k:'brief', l:'توضیح برای او. در صفحهٔ تیم دیده می‌شود', area:1, w:1}, {k:'repeat', l:'تکرار', o:Object.entries(REP)}, ...(dlg.val.repeat ? [{k:'until', l:'تکرار تا', date:1, w:1}] : []), ...(dlg.val.note ? [{k:'note', l:'یادداشت خصوصی خودت', area:1, w:1}] : [])]},
   person:{c:'people', t:'فرد', f:() => [{k:'name', l:'نام', req:1}, {k:'role', l:'نقش'}, {k:'note', l:'یادداشت', area:1, w:1}, {k:'check', l:'هر هفته کارش بررسی شود', chk:true, w:1}]},
   question:{c:'questions', t:'سؤال', f:() => [{k:'text', l:'متن فعلی', area:1, w:1, req:1}, {k:'next', l:'متن تازه', area:1, w:1}, {k:'note', l:'ایراد یا توضیح', area:1, w:1}, {k:'bank', l:'آزمون یا بانک'}, {k:'sec', l:'بخش'}, {k:'n', l:'شماره', num:1, digits:1}, {k:'status', l:'وضعیت', o:Object.entries(QST)}]},
   event:{c:'settings', t:'قرار', nodel:1, f:() => [...(dlg.val.info ? [{k:'info', info:1}] : []), {k:'title', l:'عنوان', w:1, req:1}, {k:'due', l:'روز', date:1, w:1}, {k:'time', l:'ساعت (خالی یعنی تمام روز)', ph:'۱۷:۳۰', digits:1}, {k:'est', l:'مدت (ساعت)', num:1, digits:1}, {k:'loc', l:'مکان (اختیاری)', w:1}]},
@@ -462,6 +467,8 @@ const setK = (k, v) => k.includes('.') ? dlg.val.miles[+k.split('.')[1]].d = v :
 const field = f => { const v = dlg.val[f.k], id = 'x-' + f.k; let c;
   if (f.chk !== undefined) return `<label class="f w" style="display:flex;gap:10px;align-items:center;min-height:44px"><input type="checkbox" id="${id}" data-k="${f.k}" data-chk style="width:22px;height:22px;min-height:0;accent-color:var(--act)" ${v ? 'checked' : ''}> ${f.l}</label>`;
   if (f.why) { const y = v || {}, k = whyOf(dlg.val); return `<div class="f w wy"><p><b class="k-${k}">${WHY[k]}</b> ${esc(y.f || '')}</p>${y.q ? `<blockquote>«${esc(y.q)}»</blockquote>` : ''}${y.p ? `<p>${esc(y.p)}</p>` : ''}${/^https:\/\//.test(y.u || '') ? `<a href="${esc(y.u)}" target="_blank" rel="noopener">دیدن منبع</a>` : ''}</div>`; }
+  if (f.log) return `<div class="f w lg"><span>${f.l}</span>${[...v].reverse().map(x => `<p><b>${esc(x.by)}، ${jd(x.at)}</b>${esc(x.t)}</p>`).join('')}</div>`;
+  if (f.pick) return `<div class="f w"><span>${f.l}</span><div class="chips">${f.pick.map(([k, n]) => `<button type="button" class="chip" data-f="seg" data-k="${f.k}" data-v="${esc(k)}" aria-pressed="${k === (v || '')}">${esc(n)}</button>`).join('')}</div></div>`;
   if (f.info) return `<p class="new f w" role="alert">${esc(v)}</p>`;
   if (f.gcal) { const g = v, link = g && /^https:\/\//.test(g.url || '') ? `<a href="${esc(g.url)}" target="_blank" rel="noopener">دیدن در تقویم</a>` : '';
     return `<div class="f w"><span>${f.l}</span>${!dlg.val.due ? '<p class="mute">برای فرستادن به تقویم، اول موعد را انتخاب کن.</p>' : `<div class="gc"><button type="button" class="sec" data-f="gcal">${!mcp ? 'ذخیره و باز کردن در تقویم گوگل' : g?.id ? 'ذخیره و به‌روز کردن تقویم' : 'ذخیره و فرستادن به تقویم'}</button>${link}${g ? '<button type="button" class="txt" data-f="ungcal">جدا کردن از تقویم</button>' : ''}${g?.id && mcp ? `<button type="button" class="txt danger" data-f="delcal">${dlg.sure ? 'مطمئنم، از تقویم پاک کن' + (g.rep ? ' (همهٔ نوبت‌ها)' : '') : 'لغو در تقویم گوگل'}</button>` : ''}</div>`}
@@ -483,9 +490,9 @@ const saveForm = () => { const {type, id, val} = dlg, c = FORMS[type].c;
   if (type === 'event') { const bad = !val.title?.trim() ? 'عنوان را بنویس.' : !val.due ? 'روز را انتخاب کن.' : en(val.time || '').trim() && !clock(val.time) ? 'ساعت را مثل ۱۷:۳۰ بنویس.' : '', x = !bad && !dlg.sure && clash(val);
     if (x) dlg.sure = 1; if (bad || x) { val.info = bad || `با «${x.title}» هم‌زمان است. اگر اشکالی ندارد، دوباره ذخیره کن.`; drawForm(); $('dlg').scrollTop = 0; return; }
     delete val.info; $('dlg').close(); return calPut(val); }
-  if (type === 'task') { if (!val.title?.trim()) return; val.pri = QP[val.q] || 4; if (val.hold && val.due && val.due !== S.tasks[id]?.due) delete val.hold; if (val.wk && val.due !== S.tasks[id]?.due) delete val.wk; val.est ||= estOf(val.title.trim()); if (!dlg.cut && S.tasks[id]?.gcal) val.gcal = S.tasks[id].gcal; if (val.repeat && !val.due) val.due = today(); if (val.status === 'done') val.doneAt ||= today(); else val.doneAt = null; val.subs = (val.subs || []).filter(s => s.t?.trim()); }
-  if (type === 'task' && val.whoBy && val.who !== S.tasks[id]?.who) { delete val.whoBy; delete val.tw; }
-  if (type === 'task' && val.due && val.due !== S.tasks[id]?.due) val.firm = true;
+  if (type === 'task' || type === 'give') { if (!val.title?.trim()) return; if (type === 'task') val.pri = QP[val.q] || 4; if (val.hold && val.due && val.due !== S.tasks[id]?.due) delete val.hold; if (val.wk && val.due !== S.tasks[id]?.due) delete val.wk; val.est ||= estOf(val.title.trim()); if (!dlg.cut && S.tasks[id]?.gcal) val.gcal = S.tasks[id].gcal; if (val.repeat && !val.due) val.due = today(); if (val.status === 'done') val.doneAt ||= today(); else val.doneAt = null; val.subs = (val.subs || []).filter(s => s.t?.trim()); }
+  if (type === 'task' && V2()) hand(val, S.tasks[id]); if (type === 'give') { if (!val.who) hand(val, {...S.tasks[id], who:'x'}); else delete val.whoBy; }
+  if ((type === 'task' || type === 'give') && val.due && val.due !== S.tasks[id]?.due) val.firm = true;
   if (type === 'project') val.miles = (val.miles || []).filter(m => m.t?.trim());
   if (type === 'check') { const [p, w] = id.split('_'); val.person = p; val.week = w; val.at = today(); }
   $('dlg').close(); write(c, id, val); toast('ذخیره شد'); };
@@ -509,7 +516,7 @@ $('dlg').addEventListener('click', e => { const b = e.target.closest('[data-f]')
   if (f === 'cal') dlg.cal[k] = dlg.cal[k] ? null : (getK(k) || today());
   if (f === 'mon') dlg.cal[k] = d;
   if (f === 'pick') { setK(k, d || null); dlg.cal[k] = null; }
-  if (f === 'seg') dlg.val[k] = isNaN(v) ? v : +v;
+  if (f === 'seg') dlg.val[k] = v === '' || isNaN(v) ? v : +v;
   if (f === 'multi') { const n = crit()[+i], s = new Set(dlg.val[k] || []); s.has(n) ? s.delete(n) : s.add(n); dlg.val[k] = [...s]; }
   if (f === 'del') { dlg.val[k].splice(+i, 1); dlg.cal = {}; }
   if (f === 'more') (dlg.val[k] ||= []).push({t:''});
@@ -639,7 +646,7 @@ const turns = t => win().filter(d => on(t, d)).length || 1;
 /* hours in the next seven days; tasks at a set hour are already taken out of the free hours */
 const week7 = () => { const T = all('tasks').filter(t => inWin(t) && !t.time), h = t => (+t.est || 0) * turns(t), by = projs().map(p => ({p, h:T.filter(t => t.project === p.id).reduce((s, t) => s + h(t), 0)})).filter(x => x.h); return {by, load:by.reduce((s, x) => s + x.h, 0), cap:win().reduce((s, d) => s + roomOf(d), 0)}; };
 /* re-plan: firm, urgent, repeating, started and long tasks stay; the others fill free hours by importance and the rest moves on */
-const replan = () => { const W = win(), end = W[6], T = all('tasks').filter(live), free = t => t.due && t.due <= end && !t.repeat && !firm(t) && qOf(t) !== 'do' && t.status === 'todo' && (+t.est || 1) <= 4, M = T.filter(free), set = new Set(M.map(t => t.id)), load = {}, to = {}, F1 = {focus:0, next:1, keep:2, wait:3};
+const replan = () => { const W = win(), end = W[6], T = all('tasks').filter(live), free = t => t.due && t.due <= end && !handed(t) && !t.repeat && !firm(t) && qOf(t) !== 'do' && t.status === 'todo' && (+t.est || 1) <= 4, M = T.filter(free), set = new Set(M.map(t => t.id)), load = {}, to = {}, F1 = {focus:0, next:1, keep:2, wait:3};
   const ld = d => load[d] ??= left(T.filter(t => !t.time && !set.has(t.id) && (on(t, d) || (d === nextWork(today()) && t.due < d))));
   const days = [...Array(42)].map((_, i) => add(today(), i)).filter(workday);
   for (const t of M.sort((a, b) => QP[qOf(a)] - QP[qOf(b)] || F1[modeOf(P(a.project))] - F1[modeOf(P(b.project))] || ordOf(a) - ordOf(b))) { const h = +t.est || 1, dep = t.after && S.tasks[t.after] && open(S.tasks[t.after]) ? to[t.after] || S.tasks[t.after].due || '' : '', ok = d => d >= dep && (!t.by || d <= t.by || d === t.due) && ld(d) + h <= roomOf(d) + .01;
@@ -647,14 +654,14 @@ const replan = () => { const W = win(), end = W[6], T = all('tasks').filter(live
   /* what waits for a moved task moves with it */
   for (const t of T) if (t.after && to[t.after] && !to[t.id] && !firm(t) && !t.repeat && t.due && t.due < to[t.after]) { const d = days.find(d => d >= to[t.after]); if (d) to[t.id] = d; }
   return Object.entries(to).map(([id, d]) => ({t:S.tasks[id], d})).filter(x => x.t.due !== x.d).sort((a, b) => a.d.localeCompare(b.d)); };
-const tops = () => { const d0 = nextWork(today()), L = all('tasks').filter(t => live(t) && t.due && (t.due < d0 || on(t, d0))).sort((a, b) => (own(b) - own(a)) || rank(a, b)), pl0 = plans()[d0]; if (!pl0) return {d:d0, l:L.slice(0, 3), n:L.length};
-  const m = arrange(pl0).main.map(id => S.tasks[id]).filter(t => t && open(t) && (on(t, d0) || late(t))); return {d:d0, l:[...m, ...L.filter(t => !m.includes(t))].slice(0, 3), n:L.length}; };
+const tops = () => { const d0 = nextWork(today()), L = all('tasks').filter(t => live(t) && !handed(t) && t.due && (t.due < d0 || on(t, d0))).sort((a, b) => (own(b) - own(a)) || rank(a, b)), pl0 = plans()[d0]; if (!pl0) return {d:d0, l:L.slice(0, 3), n:L.length};
+  const m = arrange(pl0).main.map(id => S.tasks[id]).filter(t => t && open(t) && !handed(t) && (on(t, d0) || late(t))); return {d:d0, l:[...m, ...L.filter(t => !m.includes(t))].slice(0, 3), n:L.length}; };
 
 /* short answers: decisions, suggested tasks and my own assumptions, one at a time, five in a sitting */
 const asks = () => { const T = all('tasks'), sc = (q, k) => QP[q] * 10 + k; return [
     ...T.filter(t => t.kind === 'decision' && live(t) && (+t.est || 1) <= 1).map(t => ({k:'dec', id:t.id, s:sc(qOf(t), 0)})),
     ...Object.entries(S.settings.ideas?.items || {}).map(([id, x]) => ({k:'idea', id, s:sc(x.q, 1)})),
-    ...T.filter(t => t.why?.k === 'me' && !t.kept && live(t) && t.kind !== 'decision').map(t => ({k:'own', id:t.id, s:sc(qOf(t), 2)}))].sort((a, b) => a.s - b.s); };
+    ...T.filter(t => !handed(t) && t.why?.k === 'me' && !t.kept && live(t) && t.kind !== 'decision').map(t => ({k:'own', id:t.id, s:sc(qOf(t), 2)}))].sort((a, b) => a.s - b.s); };
 let dk = null;
 const trash = (id, k, x) => { const {id:_, ...d} = x; write('settings', 'trash', {items:{...(S.settings.trash?.items || {}), [id]:{k, x:d, at:today()}}}); };
 const unTrash = id => { const items = {...(S.settings.trash?.items || {})}, y = items[id]; if (!y) return; delete items[id];
@@ -670,7 +677,7 @@ const drawDk = msg => { const x = dk.l[dk.i]; let h;
       : `<p class="mt">${meta(t, {day:today()})}</p><div class="foot">${dkBtn('done', 'انجام شد', 'pri')}${dkBtn('tom', t.repeat ? 'این نوبت نه' : dayName(tomorrow()))}${t.repeat ? '' : dkBtn('week', 'هفتهٔ بعد')}${dkBtn('skip', 'بماند', 'txt')}</div>`); }
   $('dlg').innerHTML = `<div class="plan dk">${dk.back ? `<p class="dku">ثبت شد. ${dkBtn('undo', 'برگردان', 'txt')}</p>` : ''}${h}</div>`; $('dlg-t')?.focus({preventScroll:true}); };
 const tomorrow = () => nextWork(add(today(), 1));
-const openDk = k => { const l = k === 'ask' ? asks().slice(0, 5) : all('tasks').filter(t => on(t, today()) || late(t)).sort(rank).map(t => ({k:'day', id:t.id})); dk = {k, l, i:0, n:0}; drawDk(); if (!$('dlg').open) $('dlg').showModal(); };
+const openDk = k => { const l = k === 'ask' ? asks().slice(0, 5) : all('tasks').filter(t => !handed(t) && (on(t, today()) || late(t))).sort(rank).map(t => ({k:'day', id:t.id})); dk = {k, l, i:0, n:0}; drawDk(); if (!$('dlg').open) $('dlg').showModal(); };
 $('dlg').addEventListener('input', e => { if (dk && e.target.id === 'dk-t') dk.text = e.target.value; });
 $('dlg').addEventListener('close', () => { dk = null; rp = null; });
 $('dlg').addEventListener('click', e => { const b = e.target.closest('[data-g]'); if (!b || !dk) return; const g = b.dataset.g, x = dk.l[dk.i];
@@ -706,6 +713,7 @@ const wkBar = w => { const mx = Math.max(w.load, w.cap, 1), over = w.load > w.ca
   return `<div class="wb" role="img" aria-label="${hNum(w.load)} ساعت کار برای ${hNum(w.cap)} ساعت وقت">${w.by.map(x => `<i style="width:${x.h / mx * 100}%;--c:${col(x.p.color)}" data-tip="${esc(x.p.name)}: ${hrs(x.h)}"></i>`).join('')}<em style="inset-inline-start:${w.cap / mx * 100}%"></em></div><p class="wl">${w.by.map(x => `<a href="#p-${esc(x.p.id)}"><i style="--c:${col(x.p.color)}"></i>${esc(x.p.name)} ${hNum(x.h)}</a>`).join('')}<span><i class="cp0"></i>وقتی که داری</span></p>`; };
 const nextOf = p => all('tasks').filter(t => t.project === p.id && live(t) && !t.repeat && !blocked(t)).sort((a, b) => ((b.status === 'doing') - (a.status === 'doing')) || rank(a, b))[0];
 const pRow = p => { const n = nextOf(p), g = progress(p.id), m = nextMs(p); return `<li><a href="#p-${esc(p.id)}" style="--c:${col(p.color)}"><b>${esc(p.name)}</b><span class="md0 m-${modeOf(p)}">${MODE[modeOf(p)]}</span><span class="nx0">${n ? `قدم بعدی: ${esc(n.title)}` : p.mode === 'wait' ? 'منتظر جواب یا زمانش است' : 'کار بازی ندارد'}</span><span class="mute nx0">${fa(g.d)} از ${fa(g.n)} کار انجام شده${m ? `، ${fa(Math.max(0, diff(m.d, today())))} روز تا «${esc(m.t)}»` : ''}</span><span class="prog"><i style="width:${g.pct}%"></i></span></a></li>`; };
+const pMini = p => { const g = progress(p.id), m = nextMs(p), n = all('tasks').filter(t => t.project === p.id && live(t)).length; return `<li><a href="#p-${esc(p.id)}" style="--c:${col(p.color)}"><b>${esc(p.name)}</b><span class="md0 m-${modeOf(p)}">${MODE[modeOf(p)]}</span><span class="mute nx0">${fa(n)} کار باز${m ? `، ${fa(Math.max(0, diff(m.d, today())))} روز تا «${esc(m.t)}»` : ''}</span><span class="prog"><i style="width:${g.pct}%"></i></span></a></li>`; };
 const pSort = () => projs().sort((a, b) => Object.keys(MODE).indexOf(modeOf(a)) - Object.keys(MODE).indexOf(modeOf(b)));
 const fold = (k, t, h) => `<details class="fig fo" data-fold="${k}" ${unf[k] ? 'open' : ''}><summary><h2>${t}</h2></summary>${h}</details>`;
 /* the three-month result: all hours to its last day against the hours there are */
@@ -717,19 +725,20 @@ const vGoal = () => { const g = S.settings.plan; if (!g?.end || g.end < today())
 const vHome = () => { const now = today(); calWatch(add(now, -dow(now))); const w = week7(), over = w.load > w.cap + .5, tp = tops(), A = asks().length, rest = offOf(now);
   $('v-big').innerHTML = `<div class="hero h2"><p class="hd0">${jfull(now)}${rest ? `، ${esc(rest)}` : ''}</p><h2>${over ? `هفت روز آینده <b>${hNum(w.load)}</b> ساعت کار داری و <b>${hNum(w.cap)}</b> ساعت وقت` : `هفت روز آینده در وقتت جا می‌شود: <b>${hNum(w.load)}</b> ساعت کار، <b>${hNum(w.cap)}</b> ساعت وقت`}</h2>${wkBar(w)}${over ? '<button class="sun" data-a="light">هفته را سبک کن</button>' : ''}</div>
   <section class="fig"><h2>${tp.d === now ? 'امروز اول این‌ها' : `${rest ? 'امروز استراحت کن. ' : ''}${jfull(tp.d)} با این‌ها شروع کن`}</h2>${tp.l.length ? `<div class="grp"><ul>${tp.l.map(t => row(t, {day:tp.d, src0:1})).join('')}</ul></div><p class="more"><button class="txt" data-a="goday" data-d="${tp.d}">${tp.n > 3 ? `هر ${fa(tp.n)} کار این روز` : 'صفحهٔ این روز'}</button></p>` : '<p class="mute">کاری برای این روز نمانده است.</p>'}</section>
+  ${tmHome()}
   ${A ? `<button class="askb" data-a="ask"><span><b>${A > 5 ? 'پنج جواب کوتاه' : `${fa(A)} جواب کوتاه`}</b><span>${A > 5 ? `مهم‌ترین‌ها از ${fa(A)} موردی که بدون تو جلو نمی‌رود یا هنوز فرض من است` : 'چیزهایی که بدون تو جلو نمی‌رود'}</span></span><i></i></button>` : ''}
+  <section class="fig"><h2>پروژه‌ها</h2><ul class="pls pm0">${pSort().filter(p => modeOf(p) !== 'wait').map(pMini).join('')}</ul>${pSort().some(p => modeOf(p) === 'wait') ? `<p class="mute">منتظر: ${pSort().filter(p => modeOf(p) === 'wait').map(p => `<a href="#p-${esc(p.id)}">${esc(p.name)}</a>`).join('، ')}</p>` : ''}</section>
   ${vGoal()}
-  <section class="fig"><h2>پروژه‌ها</h2><ul class="pls">${pSort().map(pRow).join('')}</ul></section>
-  ${fold('h1', 'فشار کار، روز به روز', loadSec())}
+  <details class="fig fo hx" data-fold="hx" ${unf.hx ? 'open' : ''}><summary><h2>نمودارها و زمان‌بندی</h2></summary>${fold('h1', 'فشار کار، روز به روز', loadSec())}
   ${fold('h2', 'وقت تو کجا می‌رود؟', '<p class="mute">خانهٔ بزرگ‌تر یعنی کار بیشتر. بزن تا به ریز کارها برسی.</p><div id="crumb" class="crumb"></div><div id="map"></div>')}
-  ${fold('h3', 'زمان کار و زمان خودت', `<p>${bxNow()}</p><p class="mute">برای تغییر، روی نام هر روز بزن.</p>${vBoxes([0,1,2,3,4,5,6].map(i => add(now, i)))}`)}
+  ${fold('h3', 'زمان کار و زمان خودت', `<p>${bxNow()}</p><p class="mute">برای تغییر، روی نام هر روز بزن.</p>${vBoxes([0,1,2,3,4,5,6].map(i => add(now, i)))}`)}</details>
   <p class="ver">نسخهٔ ۲ <button class="txt" data-a="ver" data-n="1">برگشت به نسخهٔ قبلی</button></p>`;
   if (unf.h2) vMap(); };
 document.addEventListener('toggle', e => { if (e.target.dataset?.fold === 'h2' && e.target.open) vMap(); }, true);
 
 let tv = 'week'; try { tv = localStorage.getItem('kar-tv') || 'week'; } catch {}
-const vWeek = () => { const q = F.text, L = all('tasks').filter(t => inWin(t) && (!q || (t.title + ' ' + (t.note || '')).includes(q))), w = week7(), one = L.filter(t => !t.repeat).sort((a, b) => (own(b) - own(a)) || rank(a, b)), rep = L.filter(t => t.repeat).sort((a, b) => a.due.localeCompare(b.due));
-  $('list').innerHTML = `<div class="pw"><p class="mute pn">هفت روز آینده: ${hNum(w.load)} ساعت کار، ${hNum(w.cap)} ساعت وقت.${w.load > w.cap + .5 ? ' <button class="txt" data-a="light">سبکش کن</button>' : ''}</p>${Object.keys(QN).map(k => group(QN[k], one.filter(t => qOf(t) === k), {lv:1})).join('')}${group('کارهای ثابت هفته', rep, {lv:1, fold:'rep2'})}${L.length ? '' : `<p class="mute">${q ? 'در این هفته چیزی پیدا نشد. «همه» را ببین.' : 'کاری برای هفت روز آینده نیست.'}</p>`}</div>`; };
+const vWeek = () => { const q = F.text, L = all('tasks').filter(t => inWin(t) && !handed(t) && (!q || (t.title + ' ' + (t.note || '')).includes(q))), w = week7(), one = L.filter(t => !t.repeat).sort((a, b) => (own(b) - own(a)) || rank(a, b)), rep = L.filter(t => t.repeat).sort((a, b) => a.due.localeCompare(b.due));
+  $('list').innerHTML = `<div class="pw"><p class="mute pn">هفت روز آینده: ${hNum(w.load)} ساعت کار، ${hNum(w.cap)} ساعت وقت.${w.load > w.cap + .5 ? ' <button class="txt" data-a="light">سبکش کن</button>' : ''}</p>${Object.keys(QN).map(k => group(QN[k], one.filter(t => qOf(t) === k), {lv:1})).join('')}${group('کارهای ثابت هفته', rep, {lv:1, fold:'rep2'})}${tmLine()}${L.length ? '' : `<p class="mute">${q ? 'در این هفته چیزی پیدا نشد. «همه» را ببین.' : 'کاری برای هفت روز آینده نیست.'}</p>`}</div>`; };
 const vTasks2 = () => { const b = $('f-view'); if (b.dataset.v2 !== '1') { b.dataset.v2 = '1'; b.innerHTML = [['week', 'این هفته'], ['all', 'همه'], ['board', 'تخته']].map(([k, n]) => `<button type="button" data-t2="${k}">${n}</button>`).join(''); }
   b.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x.dataset.t2 === tv)); const wk = tv === 'week'; $('f-tog').hidden = wk; document.querySelector('.find').classList.toggle('one', wk);
   if (wk) { $('f-more').hidden = $('f-st').hidden = true; vWeek(); } else { F.view = tv === 'board' ? 'board' : 'rank'; vTasks(); b.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x.dataset.t2 === tv)); }
@@ -739,11 +748,62 @@ const tidyTasks = () => { const b = $('f-view'); if (b.dataset.v2) { delete b.da
 const vProjects2 = () => { vProjects(); const s = $('v-projects'); s.querySelector('.pls').innerHTML = pSort().map(pRow).join(''); s.querySelector('.pls').insertAdjacentHTML('beforebegin', '<p class="mute">پروژهٔ اصلی را فعلاً من پیشنهاد داده‌ام. در صفحهٔ هر پروژه می‌توانی عوضش کنی.</p>'); };
 const vProject2 = id => { vProject(id); const p = S.projects[id]; if (!p) return; const s = $('v-project'), n = nextOf(p);
   s.querySelector('details.fo').insertAdjacentHTML('beforebegin', `<div class="p2"><p><b>نتیجه‌ای که می‌خواهیم</b>${esc(p.goal)}</p>${n ? `<div class="grp"><h3>قدم بعدی</h3><ul>${row(n, {noProj:1})}</ul></div>` : ''}<div class="seg" role="group" aria-label="سرعت پروژه">${Object.entries(MODE).map(([k, x]) => `<button data-a="mode" data-id="${esc(id)}" data-k="${k}" aria-pressed="${modeOf(p) === k}">${x}</button>`).join('')}</div>${p.modeWhy ? `<p class="mute">${esc(p.modeWhy)}</p>` : ''}</div>`); };
-const vToday2 = () => { vToday(); const lk = $('side').querySelector('.lnk'), A = asks().length; if (lk) { if (A) { lk.dataset.a = 'ask'; lk.textContent = A > 5 ? 'پنج جواب کوتاه منتظر توست' : `${fa(A)} جواب کوتاه منتظر توست`; } else lk.remove(); } if (day !== today() || offOf(day)) return; const n = all('tasks').filter(t => on(t, day) || late(t)).length; if (n && new Date().getHours() >= 16) $('day').querySelector('.more')?.insertAdjacentHTML('beforebegin', `<button class="askb" data-a="close"><span><b>بستن روز</b><span>${fa(n)} کار مانده. برای هرکدام یک ضربه کافی است.</span></span><i></i></button>`); };
+const vToday2 = () => { vToday(); const lk = $('side').querySelector('.lnk'), A = asks().length; if (lk) { if (A) { lk.dataset.a = 'ask'; lk.textContent = A > 5 ? 'پنج جواب کوتاه منتظر توست' : `${fa(A)} جواب کوتاه منتظر توست`; } else lk.remove(); } if (day !== today() || offOf(day)) return; const n = cand(day).length; if (n && new Date().getHours() >= 16) $('day').querySelector('.more')?.insertAdjacentHTML('beforebegin', `<button class="askb" data-a="close"><span><b>بستن روز</b><span>${fa(n)} کار مانده. برای هرکدام یک ضربه کافی است.</span></span><i></i></button>`); };
 document.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (!b) return; const {a, id, k, n} = b.dataset;
   if (a === 'ver') goVer(+n); if (a === 'light') openRp(); if (a === 'ask') openDk('ask'); if (a === 'close') openDk('close');
   if (a === 'untrash') { unTrash(id); toast('برگشت به جای قبلی'); }
   if (a === 'mode') { const old = S.projects[id], {modeWhy, ...p} = old; write('projects', id, {...p, mode:k}); toast('ثبت شد', () => write('projects', id, old)); } });
+
+/* ---------- the team: who has what. Names come only from the data ---------- */
+const first = p => (p?.name || '').split(' ')[0];
+const given = () => all('tasks').filter(t => t.who && S.people[t.who]);
+const core = () => { const n = {}; given().forEach(t => n[t.who] = 1); return all('people').filter(p => n[p.id]).sort((a, b) => (a.rank ?? 99) - (b.rank ?? 99)); };
+const tw = t => (+t.tw || 0) * (inWin(t) ? turns(t) : 1);
+/* handing over moves the hours to that person and leaves Pari a quarter of an hour to look at it; taking back restores them */
+const hand = (v, old) => { if (!old || (v.who || '') === (old.who || '')) return v; if (v.who) { if (!old.who) { v.est0 = +v.est || 1; v.tw = +v.tw || v.est0; v.est = Math.min(v.est0, .25); } } else { v.est = v.est0 ?? Math.round(((+v.est || 0) + (+v.tw || 0)) * 4) / 4; delete v.tw; delete v.est0; delete v.rev; } delete v.whoBy; return v; };
+let tmv = 'who', tmw = ''; try { tmv = localStorage.getItem('kar-tmv') || 'who'; } catch {}
+const stats = p => { const T = given().filter(t => t.who === p.id), W = T.filter(inWin), H = W.filter(t => !t.whoBy), wk = wkKey(), dn = T.filter(t => !t.whoBy && (t.doneAt || t.lastDone || '') >= wk).length; return {T, W, sug:T.filter(t => t.whoBy && live(t)), open:T.filter(t => handed(t) && live(t)).length, wk:H.length, h:W.reduce((s, t) => s + tw(t), 0), late:H.filter(late).length, dn}; };
+const revs = () => given().filter(t => handed(t) && t.rev);
+const tRow = t => { const l = (t.log || []).at(-1); return `<li class="row ${open(t) ? '' : 'dn'}"><button class="ck ${open(t) ? '' : 'on'}" data-a="done" data-id="${esc(t.id)}" aria-label="${open(t) ? 'انجام شد' : 'باز کردن دوباره'}: ${esc(t.title)}"><i></i></button><button class="bd" data-a="give" data-id="${esc(t.id)}"><span class="lb" style="--c:${col(P(t.project).color)}">${esc(P(t.project).name)}</span>${t.whoBy ? '<span class="sg0">پیشنهاد من</span>' : t.status === 'doing' || t.status === 'waiting' ? `<span class="sg1 s-${t.status}">${t.status === 'doing' ? 'در جریان' : 'گیر کرده'}</span>` : ''}<span class="tt">${esc(t.title)}</span><span class="mt">${t.due ? `<span class="${late(t) ? 'late bg' : ''}">${open(t) ? rel(t.due) : jd(t.doneAt || t.due)}</span>` : ''}${t.tw && open(t) ? `<span>${hrs(+t.tw)}</span>` : ''}${t.repeat ? `<span>${REP[t.repeat]}</span>` : ''}</span>${l ? `<span class="rp0">${esc(l.t)}</span>` : ''}</button></li>`; };
+const tGrp = (h, l, k, n = l.length) => !l.length ? '' : k ? `<details class="grp" data-fold="${k}" ${unf[k] ? 'open' : ''}><summary><h3>${h}<span>${fa(l.length)}</span></h3></summary><ul>${l.map(tRow).join('')}</ul></details>` : `<div class="grp"><h3>${h}<span>${fa(n)}</span></h3><ul>${l.map(tRow).join('')}</ul></div>`;
+const byDue = (a, b) => (a.due || '9').localeCompare(b.due || '9') || rank(a, b);
+const tPer = (p, one) => { const s = stats(p), W = s.W.sort(byDue), rest = s.T.filter(t => live(t) && !inWin(t)).sort(byDue), dn = s.T.filter(t => !open(t)).sort((a, b) => (b.doneAt || '').localeCompare(a.doneAt || '')).slice(0, 20), tot = s.dn + s.wk;
+  return `<section class="tp"><div class="tph"><h3>${esc(p.name)}</h3><p>${s.wk || s.dn ? `این هفته ${fa(s.dn)} از ${fa(tot)} کار انجام شده${s.late ? `، <b class="late">${fa(s.late)} عقب‌افتاده</b>` : ''}` : s.open ? `${fa(s.open)} کار سپرده‌شده، هیچ‌کدام برای این هفته` : 'هنوز کاری به او نسپرده‌ای'}</p>${tot ? `<span class="prog"><i style="width:${s.dn / tot * 100}%"></i></span>` : ''}<div class="tpa">${s.sug.length ? `<button class="pri" data-a="giveall" data-id="${esc(p.id)}">سپردن ${fa(s.sug.length)} کار پیشنهادی</button>` : ''}${s.open ? `<button class="sec" data-a="tcopy" data-id="${esc(p.id)}">کپی پیام کارها</button>` : ''}</div></div>
+  ${tGrp('هفت روز آینده', one ? W : W.slice(0, 3), '', W.length)}${!one && (W.length > 3 || rest.length) ? `<p class="more"><button class="txt" data-a="tmw" data-k="${esc(p.id)}">همهٔ ${fa(W.length + rest.length)} کار ${esc(first(p))}</button></p>` : ''}${one ? tGrp('بعد از آن', rest, 'tm1') + tGrp('انجام شد', dn, 'tm2') : ''}</section>`; };
+const vTeam2 = () => { const C = core(), R = revs(), c1 = C.find(p => p.id === tmw); if (!c1) tmw = '';
+  const seg = `<div class="seg tms" role="group" aria-label="شکل نمایش">${[['who', 'هر نفر'], ['board', 'تخته'], ['review', 'بررسی مربی‌ها']].map(([k, n]) => `<button data-a="tmv" data-k="${k}" aria-pressed="${tmv === k}">${n}</button>`).join('')}</div>`, v = $('v-team');
+  if (tmv === 'review') { vTeam(); v.querySelector('.hd').insertAdjacentHTML('beforebegin', seg); return; }
+  const L = given().filter(t => !tmw || t.who === tmw), url = S.settings.teampage?.url;
+  v.innerHTML = `<div class="hd"><h2>تیم</h2><button class="pri" data-a="givenew">سپردن کار</button></div>${seg}
+  ${R.length ? `<div class="grp rv"><h3>منتظر نگاه تو<span>${fa(R.length)}</span></h3><ul>${R.map(t => `<li><p><b>${esc(first(S.people[t.who]))}: ${esc(t.title)}</b>${open(t) ? t.status === 'waiting' ? 'گیر کرده است.' : 'گزارش تازه نوشته.' : 'انجام شد.'} ${esc((t.log || []).at(-1)?.t || '')}</p><div><button class="sec" data-a="seen" data-id="${esc(t.id)}">دیدم</button>${open(t) ? '' : `<button class="txt" data-a="redo" data-id="${esc(t.id)}">هنوز کامل نیست</button>`}<button class="txt" data-a="give" data-id="${esc(t.id)}">باز کردن</button></div></li>`).join('')}</ul></div>` : ''}
+  <div class="chips scr">${[['', 'همه'], ...C.map(p => [p.id, first(p)])].map(([k, n]) => `<button class="chip" data-a="tmw" data-k="${esc(k)}" aria-pressed="${tmw === k}">${esc(n)}</button>`).join('')}</div>
+  ${tmv === 'board' ? boardOf(L, {}).replaceAll('data-a="task"', 'data-a="give"') : `<div class="tps ${c1 ? 'one' : ''}">${(c1 ? [c1] : C).map(p => tPer(p, !!c1)).join('') || '<p class="mute">هنوز کاری به کسی سپرده نشده است.</p>'}</div>`}
+  <p class="mute tmn">${given().some(t => t.whoBy && live(t)) ? 'مسئول و ساعت‌های «پیشنهاد من» را من حدس زده‌ام و تا نسپاری، در فهرست خودت می‌مانند. ' : ''}سپردن اینجا به کسی پیام نمی‌فرستد. ${/^https:\/\//.test(url || '') ? `<a href="${esc(url)}" target="_blank" rel="noopener">صفحهٔ جدای تیم</a>${S.settings.teampage.at ? `، آخرین هماهنگی ${esc(S.settings.teampage.at)}` : ' هنوز برای کسی باز نشده است.'}` : ''}</p>`; };
+const tmLine = () => { const l = all('tasks').filter(t => handed(t) && inWin(t)); return l.length ? `<p class="more"><a href="#team">${fa(l.length)} کار این هفته با تیم است</a></p>` : ''; };
+const tmHome = () => { const C = core(); if (!C.length) return ''; const R = revs().length, sug = given().filter(t => t.whoBy && live(t)).length;
+  return `<section class="fig"><h2>تیم</h2><ul class="tmh">${C.map(p => { const s = stats(p); return `<li><button data-a="tmo" data-id="${esc(p.id)}"><b>${esc(first(p))}</b><span>${s.late ? `<b class="late">${fa(s.late)} عقب‌افتاده</b>` : s.wk ? `${fa(s.wk)} کار این هفته` : s.open ? `${fa(s.open)} کار، برای بعد` : `${fa(s.sug.length)} کار پیشنهادی`}</span></button></li>`; }).join('')}</ul>${R ? `<p><a href="#team">${fa(R)} گزارش یا کار تمام‌شده منتظر نگاه توست</a></p>` : sug ? `<p class="mute">${fa(sug)} کار را پیشنهاد کرده‌ام که بسپاری. با سپردنشان از فهرست خودت بیرون می‌روند.</p>` : ''}</section>`; };
+let gv = null;
+const openGv = id => { const p = S.people[id], l = given().filter(t => t.who === id && t.whoBy && live(t)).sort(byDue); gv = {id, l:l.map(t => t.id), off:new Set()};
+  $('dlg').innerHTML = `<div class="plan rp"><h2 id="dlg-t" tabindex="-1">این کارها را به ${esc(first(p))} بسپارم؟</h2><p>تیک هر کدام را که نمی‌خواهی بردار. ساعت‌ها حدس من است و بعداً عوض می‌شود.</p><div class="grp"><ul>${l.map((t, i) => `<li><label class="ok"><input type="checkbox" data-gv="${i}" checked><span><b>${esc(t.title)}</b><span class="mt"><span>${esc(P(t.project).name)}</span>${t.due ? `<span>${rel(t.due)}</span>` : ''}${t.tw ? `<span>${hrs(+t.tw)}</span>` : ''}${t.repeat ? `<span>${REP[t.repeat]}</span>` : ''}</span></span></label></li>`).join('')}</ul></div><div class="foot"><button type="button" class="pri" data-gvb="go">بسپار</button><button type="button" class="sec" data-gvb="no">فعلاً نه</button></div></div>`; if (!$('dlg').open) $('dlg').showModal(); $('dlg').scrollTop = 0; $('dlg-t').focus({preventScroll:true}); };
+const openPick = () => { gv = {pick:1}; const l = all('tasks').filter(t => live(t) && !t.who).sort(byDue);
+  $('dlg').innerHTML = `<div class="plan rp"><h2 id="dlg-t" tabindex="-1">چه کاری را می‌سپاری؟</h2><button type="button" class="pri" data-gvb="new">نوشتن کار تازه</button><div class="f" style="margin-top:18px"><label for="gv-q">یا یکی از کارهای خودت</label><input id="gv-q" type="search" placeholder="جست‌وجو"></div><ul class="pk">${l.map(t => `<li><button type="button" data-gvt="${esc(t.id)}"><b>${esc(t.title)}</b><span class="mt"><span>${esc(P(t.project).name)}</span>${t.due ? `<span>${rel(t.due)}</span>` : ''}<span>${hrs(+t.est || 0)}</span></span></button></li>`).join('')}</ul><div class="foot"><button type="button" class="sec" data-gvb="no">انصراف</button></div></div>`; if (!$('dlg').open) $('dlg').showModal(); $('dlg').scrollTop = 0; $('dlg-t').focus({preventScroll:true}); };
+$('dlg').addEventListener('close', () => { gv = null; });
+$('dlg').addEventListener('change', e => { const i = e.target.dataset.gv; if (gv && i) gv.off[e.target.checked ? 'delete' : 'add'](+i); });
+$('dlg').addEventListener('input', e => { if (gv?.pick && e.target.id === 'gv-q') { const q = e.target.value.trim(); $('dlg').querySelectorAll('.pk li').forEach(x => x.hidden = !x.textContent.includes(q)); } });
+$('dlg').addEventListener('click', e => { const b = e.target.closest('[data-gvb],[data-gvt]'); if (!b || !gv) return; const g = gv, k = b.dataset.gvb, t = S.tasks[b.dataset.gvt];
+  if (t) { gv = null; const v = +t.est || 1; return openForm('give', t.id, {who:tmw || '', tw:v, est:Math.min(v, .25), est0:v}, 'سپردن کار'); }
+  if (k === 'new') { gv = null; return openForm('give', null, {project:projs()[0]?.id, who:tmw || core()[0]?.id || '', status:'todo', q:'plan', pri:2, tw:1, est:.25, kept:true, created:today()}, 'کار تازه برای تیم'); }
+  const l = g.l?.filter((x, i) => !g.off.has(i)).map(x => ({...S.tasks[x]})) || []; $('dlg').close(); if (k !== 'go' || !l.length) return;
+  l.forEach(o => { const {whoBy, ...v} = o; write('tasks', o.id, {...v, kept:true}); }); toast(`${fa(l.length)} کار به ${first(S.people[g.id])} سپرده شد`, () => l.forEach(o => write('tasks', o.id, o))); });
+document.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (!b) return; const {a, id, k} = b.dataset, t = S.tasks[id];
+  if (a === 'tmv') { tmv = k; try { localStorage.setItem('kar-tmv', k); } catch {} vTeam2(); document.querySelector(`[data-a=tmv][data-k="${k}"]`)?.focus({preventScroll:true}); }
+  if (a === 'tmw') { tmw = k; const y = scrollY, up = !b.classList.contains('chip'); vTeam2(); scrollTo(0, up ? 0 : y); document.querySelector(`.chip[data-a=tmw][data-k="${k}"]`)?.focus({preventScroll:true}); }
+  if (a === 'tmo') { tmw = id; tmv = 'who'; location.hash = '#team'; }
+  if (a === 'give' && t) openForm('give', id, null, t.whoBy ? 'سپردن کار' : 'کار ' + first(S.people[t.who]));
+  if (a === 'giveall') openGv(id); if (a === 'givenew') openPick();
+  if (a === 'seen' && t) { const {rev, ...v} = t; write('tasks', id, v); toast('ثبت شد', () => write('tasks', id, t)); }
+  if (a === 'redo' && t) { const {rev, ...v} = t; write('tasks', id, {...v, status:'doing', doneAt:null}); toast('دوباره باز شد', () => write('tasks', id, t)); }
+  if (a === 'tcopy') { const p = S.people[id], l = given().filter(t => t.who === id && handed(t) && live(t)).sort(byDue), n = l.filter(inWin), x = n.length ? n : l.slice(0, 10); copy(`سلام ${first(p)} جان، ${n.length ? 'کارهای این هفته' : 'کارهای بعدی'}:\n` + x.map((t, i) => `${fa(i + 1)}. ${t.title}${t.due ? `، تا ${jfull(t.due)}` : ''}${t.brief ? `\n   ${t.brief}` : ''}`).join('\n'), 'پیام کپی شد. خودت برایش بفرست.'); } });
 
 /* ---------- touch: swipe right to finish, left to move to tomorrow ---------- */
 let sw = null;
@@ -817,7 +877,7 @@ const render = () => { noMap = null; const h = (location.hash || '#big').slice(1
   document.querySelectorAll('#nav a').forEach(a => a.hash === '#' + (p ? 'projects' : v) || (a.classList.contains('hub') && ['team','questions'].includes(v)) ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
   if (!seen.has('tasks') || !seen.has('settings')) return;
   const v2 = V2(); document.body.classList.toggle('v2', v2); $('v1b').hidden = v2; if (!v2) tidyTasks();
-  (v2 ? {big:vHome, today:vToday2, tasks:vTasks2, projects:vProjects2, project:() => vProject2(p), team:vTeam, questions:vQuestions} : {big:vBig, today:vToday, tasks:vTasks, projects:vProjects, project:() => vProject(p), team:vTeam, questions:vQuestions})[v](); };
+  (v2 ? {big:vHome, today:vToday2, tasks:vTasks2, projects:vProjects2, project:() => vProject2(p), team:vTeam2, questions:vQuestions} : {big:vBig, today:vToday, tasks:vTasks, projects:vProjects, project:() => vProject(p), team:vTeam, questions:vQuestions})[v](); };
 addEventListener('hashchange', () => { render(); scrollTo(0, 0); });
 let last = today(); setInterval(() => { if (today() !== last) { if (day === last) { day = today(); week0 = null; } last = today(); render(); } }, 60000);
 
