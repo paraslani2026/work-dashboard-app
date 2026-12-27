@@ -450,6 +450,8 @@ h2,.hd h2,.v2 .fig>h2,.gnt h2{font-size:18px}main>section>.hd:first-child h2{fon
 @media(max-width:860px){.v3:has(#v-today[data-dv=week]:not([hidden])) .bk1{display:none}.v3:has(#v-today[data-dv=week]:not([hidden])) #part{height:0;min-height:0;margin:0;justify-content:flex-end;position:relative;z-index:3}.v3:has(#v-today[data-dv=week]:not([hidden])) #part a{margin-top:44px}.v3 #v-today[data-dv=week] #week{margin-inline-end:76px;padding-block:0}}
 @media(min-width:861px){.wp{grid-template-columns:repeat(4,1fr);gap:16px}.wp1{min-height:220px;padding:12px}.wpb{font-size:13px;min-height:calc(24px + var(--h)*9px)!important}.wph{font-size:15px}.wps li{font-size:12.5px}}
 
+.chip .sg0{margin-inline-start:6px}#x-whoX{margin-top:10px}
+
 /* ---------- standalone version: connection to GitHub ---------- */
 #login{max-width:34rem;margin:0 auto 2rem}
 #login ol{padding-inline-start:1.4rem;display:grid;gap:.6rem;margin:1rem 0}
