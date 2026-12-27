@@ -20,8 +20,9 @@ const apply = (base, p) => { const o = {...base}; for (const [k, v] of Object.en
 const eq = (a, b) => a === b || (!!a && !!b && typeof a === 'object' && typeof b === 'object' && Array.isArray(a) === Array.isArray(b) && Object.keys(a).length === Object.keys(b).length && Object.keys(a).every(k => k in b && eq(a[k], b[k])));
 const obj = x => !!x && typeof x === 'object' && !Array.isArray(x);
 const keyed = l => { if (!Array.isArray(l) || !l.every(obj)) return null; const m = new Map(l.map(x => [JSON.stringify(x.at || x.id || x.t || x), x])); return m.size === l.length ? m : null; };
-const join = (b, mine, other) => { if (eq(mine, other) || eq(other, b)) return mine; if (eq(mine, b)) return other; if (mine === undefined) return other; if (other === undefined) return mine;
-  if (obj(mine) && obj(other)) { const o = {}, z = obj(b) ? b : {}; for (const k of new Set([...Object.keys(mine), ...Object.keys(other)])) { const v = join(z[k], mine[k], other[k]); if (v !== undefined) o[k] = v; } return o; }
+const join = (b, mine, other, name) => { if (eq(mine, other) || eq(other, b)) return mine; if (eq(mine, b)) return other; if (mine === undefined) return other; if (other === undefined) return mine;
+  if (obj(mine) && obj(other)) { const o = {}, z = obj(b) ? b : {}; for (const k of new Set([...Object.keys(mine), ...Object.keys(other)])) { const v = join(z[k], mine[k], other[k], k); if (v !== undefined) o[k] = v; } return o; }
+  if (name === 'opts') return mine; /* the choices of a question are one whole */
   const m = keyed(mine), t = keyed(other), z = keyed(b ?? []); if (!m || !t || !z) return mine;
   const l = [...new Set([...m.keys(), ...t.keys()])].map(k => join(z.get(k), m.get(k), t.get(k))).filter(x => x !== undefined); return l.every(x => typeof x.at === 'string') ? l.sort((x, y) => x.at < y.at ? -1 : x.at > y.at ? 1 : 0) : l; };
 const rebase = now => { for (const k of Object.keys(pending)) { if (pending[k] && k in bases && now[k]) pending[k] = join(bases[k] ?? undefined, pending[k], now[k]); bases[k] = now[k] ?? null; } };
