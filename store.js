@@ -71,6 +71,7 @@ window.Store = {
   backup: () => text(docs || {}),
   /* replaces everything with a backup file */
   restore: s => { const d = parse(s), old = docs || {}; bases = {}; for (const k of Object.keys(old)) if (!(k in d)) pending[k] = null; for (const k in d) if (JSON.stringify(old[k]) !== JSON.stringify(d[k])) pending[k] = d[k]; docs = d; save(); emit(); return run(false); },
-  leave: () => { for (const k of ['wd-cfg', 'wd-cache', 'wd-pending', 'wd-bases']) localStorage.removeItem(k); location.reload(); }
+  leave: () => { for (const k of ['wd-cfg', 'wd-cache', 'wd-pending', 'wd-bases']) localStorage.removeItem(k);
+    const end = () => location.reload(); try { const r = indexedDB.deleteDatabase('wd-files'); r.onsuccess = r.onerror = r.onblocked = end; } catch { end(); } /* the project files that backup.html kept here */ }
 };
 })();
